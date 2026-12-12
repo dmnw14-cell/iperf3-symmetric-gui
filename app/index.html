@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iperf3 Symmetric GUI</title>
+  <style>
+    :root {
+      --bg: #0f111a;
+      --card: #171a26;
+      --card-2: #1e2233;
+      --border: #2a3047;
+      --text: #e6e9f2;
+      --muted: #8f98b2;
+      --client: #6c5ce7;
+      --client-hover: #7d6ff0;
+      --server: #00b894;
+      --server-hover: #00cfa6;
+      --danger: #e17055;
+      --mono: "JetBrains Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .app { width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 14px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--client); transition: .2s; }
+    .app.server .dot { background: var(--server); }
+    .ip-pill {
+      background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 12px; border-radius: 999px; font-family: var(--mono); font-size: 13px;
+      cursor: pointer; display: flex; align-items: center; gap: 8px;
+    }
+    .ip-pill:hover { border-color: var(--client); }
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; background: var(--card);
+      border: 1px solid var(--border); border-radius: 14px; padding: 4px; gap: 4px;
+    }
+    .mode-btn {
+      border: none; background: transparent; color: var(--muted); padding: 12px;
+      border-radius: 10px; font-weight: 600; font-size: 14px; cursor: pointer; transition: .2s;
+    }
+    .mode-btn.active.client { background: var(--client); color: #fff; }
+    .mode-btn.active.server { background: var(--server); color: #081c15; }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input {
+      background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+      padding: 10px 12px; border-radius: 10px; font-size: 14px; font-family: var(--mono);
+      outline: none;
+    }
+    .field input:focus { border-color: var(--client); }
+    .app.server .field input:focus { border-color: var(--server); }
+    .toggles { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--card-2);
+      border: 1px solid var(--border); padding: 8px 12px; border-radius: 10px;
+      font-size: 13px; cursor: pointer; user-select: none;
+    }
+    .cmd-bar {
+      background: #0b0d14; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 13px; color: #a5b4fc;
+      overflow-x: auto; white-space: nowrap;
+    }
+    .actions { display: flex; gap: 10px; }
+    .btn-run {
+      flex: 1; border: none; border-radius: 12px; padding: 13px; font-size: 15px;
+      font-weight: 700; cursor: pointer; color: #fff; background: var(--client); transition: .2s;
+    }
+    .app.server .btn-run { background: var(--server); color: #081c15; }
+    .btn-run.running { background: var(--danger) !important; color: #fff !important; }
+    .btn-clear {
+      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      border-radius: 12px; padding: 0 16px; cursor: pointer; font-weight: 600;
+    }
+    .stats {
+      display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+    }
+    @media (max-width: 600px) { .stats { grid-template-columns: 1fr; } }
+    .speed-val { font-size: 28px; font-weight: 800; font-family: var(--mono); }
+    .speed-unit { font-size: 12px; color: var(--muted); }
+    canvas { width: 100%; height: 64px; display: block; }
+    .terminal {
+      background: #0b0d14; border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.45;
+      height: 240px; overflow-y: auto; white-space: pre; color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app client" id="app">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span> iperf3 Symmetric</div>
+      <button class="ip-pill" id="ipBtn" title="Нажмите, чтобы скопировать IP">
+        <span id="ipText">My IP: ...</span>
+      </button>
+    </div>
+
+    <div class="mode-switch">
+      <button class="mode-btn active client" id="btnClient" onclick="setMode('client')">Client (Отправка)</button>
+      <button class="mode-btn server" id="btnServer" onclick="setMode('server')">Server (Приём)</button>
+    </div>
+
+    <div class="panel">
+      <div class="grid" id="clientFields">
+        <div class="field">
+          <label>Адрес сервера (-c)</label>
+          <input id="host" value="192.168.1.1" placeholder="IP или домен" oninput="updatePreview()" />
+        </div>
+        <div class="field">
+          <label>Порт (-p)</label>
+          <input id="portClient" type="number" value="5201" oninput="syncPort(this.value)" />
+        </div>
+        <div class="field">
+          <label>Время, сек (-t)</label>
+          <input id="duration" type="number" value="10" oninput="updatePreview()" />
+        </div>
+        <div class="field">
+          <label>Потоки (-P)</label>
+          <input id="streams" type="number" value="1" min="1" max="32" oninput="updatePreview()" />
+        </div>
+      </div>
+
+      <div class="grid" id="serverFields" style="display:none;">
+        <div class="field">
+          <label>Интерфейс привязки (-B, пусто = все)</label>
+          <input id="bindIp" placeholder="0.0.0.0" oninput="updatePreview()" />
+        </div>
+        <div class="field">
+          <label>Порт прослушивания (-p)</label>
+          <input id="portServer" type="number" value="5201" oninput="syncPort(this.value)" />
+        </div>
+      </div>
+
+      <div class="toggles" id="clientToggles">
+        <label class="chip"><input type="checkbox" id="udp" onchange="updatePreview()" /> UDP (-u)</label>
+        <label class="chip"><input type="checkbox" id="reverse" onchange="updatePreview()" /> Reverse (-R)</label>
+      </div>
+
+      <div class="toggles" id="serverToggles" style="display:none;">
+        <label class="chip"><input type="checkbox" id="oneOff" onchange="updatePreview()" /> Один тест и выход (-1)</label>
+      </div>
+
+      <div class="cmd-bar" id="cmdPreview">iperf3 -p 5201 -c 192.168.1.1 -t 10 -P 1</div>
+
+      <div class="actions">
+        <button class="btn-run" id="runBtn" onclick="toggleRun()">Start Client</button>
+        <button class="btn-clear" onclick="clearLog()">Очистить</button>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div>
+        <div class="speed-val" id="speedVal">0.0</div>
+        <div class="speed-unit">Мбит/с (текущая)</div>
+      </div>
+      <canvas id="chart" width="600" height="64"></canvas>
+    </div>
+
+    <div class="terminal" id="logBox">Готов к запуску iperf3...\n</div>
+  </div>
+
+  <script>
+    let mode = "client";
+    let running = false;
+    let localIp = "127.0.0.1";
+    let points = [];
+
+    function syncPort(v) {
+      document.getElementById("portClient").value = v;
+      document.getElementById("portServer").value = v;
+      updatePreview();
+    }
+
+    function setMode(m) {
+      if (running) return;
+      mode = m;
+      const app = document.getElementById("app");
+      app.className = "app " + m;
+      document.getElementById("btnClient").classList.toggle("active", m === "client");
+      document.getElementById("btnServer").classList.toggle("active", m === "server");
+      document.getElementById("clientFields").style.display = m === "client" ? "grid" : "none";
+      document.getElementById("clientToggles").style.display = m === "client" ? "flex" : "none";
+      document.getElementById("serverFields").style.display = m === "server" ? "grid" : "none";
+      document.getElementById("serverToggles").style.display = m === "server" ? "flex" : "none";
+      document.getElementById("runBtn").textContent = m === "client" ? "Start Client" : "Start Server";
+      updatePreview();
+    }
+
+    function getConfig() {
+      return {
+        mode,
+        port: document.getElementById("portClient").value || "5201",
+        host: document.getElementById("host").value || "127.0.0.1",
+        duration: document.getElementById("duration").value || "10",
+        streams: document.getElementById("streams").value || "1",
+        udp: document.getElementById("udp").checked,
+        reverse: document.getElementById("reverse").checked,
+        bind_ip: document.getElementById("bindIp").value,
+        one_off: document.getElementById("oneOff").checked
+      };
+    }
+
+    function updatePreview() {
+      const c = getConfig();
+      const parts = ["iperf3", "-p", c.port];
+      if (c.mode === "server") {
+        parts.push("-s");
+        if (c.bind_ip.trim()) parts.push("-B", c.bind_ip.trim());
+        if (c.one_off) parts.push("-1");
+      } else {
+        parts.push("-c", c.host, "-t", c.duration, "-P", c.streams);
+        if (c.udp) parts.push("-u");
+        if (c.reverse) parts.push("-R");
+      }
+      document.getElementById("cmdPreview").textContent = parts.join(" ");
+    }
+
+    async function toggleRun() {
+      if (running) {
+        await fetch("/api/stop", { method: "POST", body: "{}" });
+        return;
+      }
+      points = [];
+      drawChart();
+      await fetch("/api/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(getConfig())
+      });
+    }
+
+    function clearLog() {
+      document.getElementById("logBox").textContent = "";
+      points = [];
+      document.getElementById("speedVal").textContent = "0.0";
+      drawChart();
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById("chart");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (points.length < 2) return;
+      const max = Math.max(...points, 10);
+      ctx.strokeStyle = mode === "client" ? "#6c5ce7" : "#00b894";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      points.forEach((v, i) => {
+        const x = (i / (points.length - 1)) * canvas.width;
+        const y = canvas.height - (v / max) * (canvas.height - 10) - 5;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    fetch("/api/info").then(r => r.json()).then(info => {
+      localIp = info.ip;
+      document.getElementById("ipText").textContent = `My IP: ${info.ip} (${info.os})`;
+    });
+
+    document.getElementById("ipBtn").onclick = () => {
+      navigator.clipboard?.writeText(localIp);
+      document.getElementById("ipText").textContent = `Скопировано: ${localIp}`;
+      setTimeout(() => { document.getElementById("ipText").textContent = `My IP: ${localIp}`; }, 1200);
+    };
+
+    const es = new EventSource("/api/events");
+    es.addEventListener("log", e => {
+      const box = document.getElementById("logBox");
+      box.textContent += JSON.parse(e.data).text;
+      box.scrollTop = box.scrollHeight;
+    });
+    es.addEventListener("speed", e => {
+      const mbps = JSON.parse(e.data).mbps;
+      document.getElementById("speedVal").textContent = mbps.toFixed(1);
+      points.push(mbps);
+      if (points.length > 60) points.shift();
+      drawChart();
+    });
+    es.addEventListener("status", e => {
+      const st = JSON.parse(e.data);
+      running = st.running;
+      const btn = document.getElementById("runBtn");
+      btn.classList.toggle("running", running);
+      btn.textContent = running ? "Stop" : (mode === "client" ? "Start Client" : "Start Server");
+    });
+
+    updatePreview();
+  </script>
+</body>
+</html>
