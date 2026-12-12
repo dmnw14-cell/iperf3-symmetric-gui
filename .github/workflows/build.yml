@@ -1,0 +1,99 @@
+name: Build iperf3 Symmetric GUI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-debian:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install system & Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iperf3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+          pip install --break-system-packages -r requirements.txt pyinstaller
+      - name: Build binary
+        run: |
+          pyinstaller --onefile --windowed \
+            --add-data "app/index.html:." \
+            --name iperf3-symmetric-gui \
+            app/main.py
+      - name: Build .deb package
+        run: |
+          mkdir -p pkg/DEBIAN pkg/usr/local/bin
+          cp dist/iperf3-symmetric-gui pkg/usr/local/bin/
+          chmod 755 pkg/usr/local/bin/iperf3-symmetric-gui
+          cat << 'EOF' > pkg/DEBIAN/control
+          Package: iperf3-symmetric-gui
+          Version: 1.0.0
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Depends: iperf3, gir1.2-webkit2-4.1
+          Maintainer: dmnw14-cell <dmnw14@users.noreply.github.com>
+          Description: Symmetric GUI for iperf3 (Client and Server)
+          EOF
+          dpkg-deb --build pkg iperf3-symmetric-gui_1.0.0_amd64.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-package
+          path: iperf3-symmetric-gui_1.0.0_amd64.deb
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python deps
+        run: pip install -r requirements.txt pyinstaller
+      - name: Download Windows iperf3 binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $urls = @(
+            "https://files.budman.pw/iperf3.17.1_64.zip",
+            "https://iperf.fr/download/windows/iperf-3.1.3-win64.zip"
+          )
+          $downloaded = $false
+          foreach ($u in $urls) {
+            try {
+              Invoke-WebRequest -Uri $u -OutFile "iperf3.zip" -UseBasicParsing
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "Failed $u : $_"
+            }
+          }
+          if (-not $downloaded) { throw "Could not download Windows iperf3 zip" }
+          Expand-Archive -Path "iperf3.zip" -DestinationPath "bin_win" -Force
+          $exe = Get-ChildItem -Path "bin_win" -Filter "iperf3.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "iperf3.exe not found in archive" }
+          Copy-Item $exe.FullName -Destination "app/iperf3.exe" -Force
+          $dll = Get-ChildItem -Path "bin_win" -Filter "cygwin1.dll" -Recurse | Select-Object -First 1
+          if ($dll) { Copy-Item $dll.FullName -Destination "app/cygwin1.dll" -Force }
+      - name: Build Windows EXE
+        run: |
+          $args = @(
+            "--onefile", "--noconsole",
+            "--add-data", "app/index.html;.",
+            "--add-binary", "app/iperf3.exe;.",
+            "--name", "iperf3-symmetric-gui-win64"
+          )
+          if (Test-Path "app/cygwin1.dll") {
+            $args += @("--add-binary", "app/cygwin1.dll;.")
+          }
+          $args += "app/main.py"
+          pyinstaller @args
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/iperf3-symmetric-gui-win64.exe
