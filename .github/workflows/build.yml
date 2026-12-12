@@ -134,7 +134,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.buildozer
-          key: buildozer-v3-${{ runner.os }}-py311-api33-jdk17
+          key: buildozer-v4-${{ runner.os }}-py311-api33-jdk17
       - name: Install Android build dependencies
         run: |
           sudo apt-get update
@@ -146,16 +146,22 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          if [ ! -d "$SDK_ROOT/build-tools/33.0.2" ]; then
+          mkdir -p "$SDK_ROOT/cmdline-tools" "$SDK_ROOT/tools/bin"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
             unzip -q cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
             mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
             rm -f cmdline-tools.zip
+          fi
+          ln -sf "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "$SDK_ROOT/tools/bin/sdkmanager"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/avdmanager" ]; then
+            ln -sf "$SDK_ROOT/cmdline-tools/latest/bin/avdmanager" "$SDK_ROOT/tools/bin/avdmanager"
+          fi
+          if [ ! -d "$SDK_ROOT/build-tools/33.0.2" ]; then
             yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" \
               "platform-tools" "platforms;android-33" "build-tools;33.0.2"
           fi
-          ls -la "$SDK_ROOT/build-tools/33.0.2"
+          ls -la "$SDK_ROOT/tools/bin/sdkmanager" "$SDK_ROOT/build-tools/33.0.2"
       - name: Prepare buildozer.spec & icon
         run: |
           python3 - << 'EOF'
