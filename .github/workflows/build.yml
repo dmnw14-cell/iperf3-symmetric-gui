@@ -121,14 +121,15 @@ jobs:
             "https://files.budman.pw/iperf3.17.1_64.zip",
             "https://iperf.fr/download/windows/iperf-3.1.3-win64.zip"
           )
-          $downloaded =$false
-          foreach ($url in$urls) {
-            try {
-              Invoke-WebRequest -Uri $url -OutFile "iperf3.zip" -UseBasicParsing
-              $downloaded =$true
-              break
-            } catch {
-              Write-Warning "Failed $url :$_"
+          $downloaded = $false$urls | ForEach-Object {
+            if (-not $downloaded) {
+              $u =$_
+              try {
+                Invoke-WebRequest -Uri $u -OutFile "iperf3.zip" -UseBasicParsing
+                $downloaded =$true
+              } catch {
+                Write-Warning "Failed $u :$_"
+              }
             }
           }
           if (-not $downloaded) {
@@ -190,4 +191,28 @@ jobs:
               size = 256
               img = Image.new("RGBA", (size, size), (15, 17, 26, 255))
               draw = ImageDraw.Draw(img)
-              draw.rounded_rectangle([16, 16, size
+              draw.rounded_rectangle([16, 16, size - 16, size - 16], radius=56, fill=(23, 26, 38, 255), outline=(108, 92, 231, 255), width=6)
+              draw.ellipse([54, 54, size - 54, size - 54], outline=(42, 48, 71, 255), width=4)
+              draw.line([(68, 148), (112, 92), (144, 164), (188, 104)], fill=(125, 111, 240, 255), width=12)
+              draw.line([(68, 172), (112, 116), (144, 188), (188, 128)], fill=(0, 207, 166, 255), width=10)
+              for cx, cy, col in [(68, 148, (125, 111, 240, 255)), (188, 128, (0, 207, 166, 255))]:
+                  draw.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=col)
+              img.save(png_path, format="PNG")
+          EOF
+          mkdir -p android_src
+          cp app/main.py android_src/main.py
+          cp app/index.html android_src/index.html
+          cp app/ico.png android_src/ico.png
+          cat << 'EOF' > android_src/buildozer.spec
+          [app]
+          title = iperf3 Symmetric GUI
+          package.name = iperf3symmetricgui
+          package.domain = org.dmnw14
+          source.dir = .
+          source.include_exts = py,png,jpg,kv,atlas,html,css,js
+          version = 1.0.0
+          requirements = python3,kivy,android,urllib3,certifi,idna,charset-normalizer
+          orientation = portrait
+          fullscreen = 0
+          icon.filename = %(source.dir)s/ico.png
+          android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE
