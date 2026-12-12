@@ -123,6 +123,8 @@ jobs:
 
   build-android:
     runs-on: ubuntu-22.04
+    env:
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v7
@@ -132,7 +134,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.buildozer
-          key: buildozer-v2-${{ runner.os }}-py311-api33-bt3302
+          key: buildozer-v3-${{ runner.os }}-py311-api33-jdk17
       - name: Install Android build dependencies
         run: |
           sudo apt-get update
@@ -140,6 +142,9 @@ jobs:
           pip install --break-system-packages buildozer cython==0.29.36 pillow
       - name: Install Android SDK & build-tools
         run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
           mkdir -p "$SDK_ROOT/cmdline-tools"
           if [ ! -d "$SDK_ROOT/build-tools/33.0.2" ]; then
@@ -202,6 +207,8 @@ jobs:
           EOF
       - name: Build Android APK
         run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          export PATH="$JAVA_HOME/bin:$PATH"
           cd android_src
           buildozer android debug
           cp bin/*-debug.apk ../iperf3-symmetric-gui-android.apk
