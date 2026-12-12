@@ -89,8 +89,10 @@ jobs:
       - name: Install Python deps
         run: pip install -r requirements.txt pyinstaller pillow
       - name: Ensure app icons exist
+        shell: pwsh
         run: |
-          python - << 'EOF'
+          $ErrorActionPreference = "Stop"
+          @'
           from pathlib import Path
           from PIL import Image, ImageDraw
           out_dir = Path("app")
@@ -108,7 +110,9 @@ jobs:
                   draw.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=col)
               img.save(png_path, format="PNG")
               img.save(ico_path, format="ICO", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
-          EOF
+          '@ | Set-Content -Path "make_icon.py" -Encoding utf8
+          python make_icon.py
+          Remove-Item "make_icon.py" -Force
       - name: Download Windows iperf3 binary
         shell: pwsh
         run: |
@@ -117,14 +121,14 @@ jobs:
             "https://files.budman.pw/iperf3.17.1_64.zip",
             "https://iperf.fr/download/windows/iperf-3.1.3-win64.zip"
           )
-          $downloaded = $false
-          foreach ($u in $urls) {
+          $downloaded =$false
+          foreach ($u in$urls) {
             try {
               Invoke-WebRequest -Uri $u -OutFile "iperf3.zip" -UseBasicParsing
-              $downloaded = $true
+              $downloaded =$true
               break
             } catch {
-              Write-Warning "Failed $u : $_"
+              Write-Warning "Failed $u :$_"
             }
           }
           if (-not $downloaded) { throw "Could not download Windows iperf3 zip" }
@@ -133,10 +137,12 @@ jobs:
           if (-not $exe) { throw "iperf3.exe not found in archive" }
           Copy-Item $exe.FullName -Destination "app/iperf3.exe" -Force
           $dll = Get-ChildItem -Path "bin_win" -Filter "cygwin1.dll" -Recurse | Select-Object -First 1
-          if ($dll) { Copy-Item $dll.FullName -Destination "app/cygwin1.dll" -Force }
+          if ($dll) { Copy-Item$dll.FullName -Destination "app/cygwin1.dll" -Force }
       - name: Build Windows EXE
+        shell: pwsh
         run: |
-          $args = @(
+          $ErrorActionPreference = "Stop"
+          $pyArgs = @(
             "--onefile", "--noconsole",
             "--icon", "app/ico.ico",
             "--add-data", "app/index.html;.",
@@ -145,10 +151,10 @@ jobs:
             "--name", "iperf3-symmetric-gui-win64"
           )
           if (Test-Path "app/cygwin1.dll") {
-            $args += @("--add-binary", "app/cygwin1.dll;.")
+            $pyArgs += @("--add-binary", "app/cygwin1.dll;.")
           }
-          $args += "app/main.py"
-          pyinstaller @args
+          $pyArgs += "app/main.py"
+          pyinstaller @pyArgs
       - uses: actions/upload-artifact@v6
         with:
           name: windows-exe
@@ -168,55 +174,3 @@ jobs:
           pip install --break-system-packages buildozer cython==0.29.36 pillow
       - name: Prepare buildozer.spec & icon
         run: |
-          python3 - << 'EOF'
-          from pathlib import Path
-          from PIL import Image, ImageDraw
-          out_dir = Path("app")
-          out_dir.mkdir(parents=True, exist_ok=True)
-          png_path = out_dir / "ico.png"
-          if not png_path.exists():
-              size = 256
-              img = Image.new("RGBA", (size, size), (15, 17, 26, 255))
-              draw = ImageDraw.Draw(img)
-              draw.rounded_rectangle([16, 16, size - 16, size - 16], radius=56, fill=(23, 26, 38, 255), outline=(108, 92, 231, 255), width=6)
-              draw.ellipse([54, 54, size - 54, size - 54], outline=(42, 48, 71, 255), width=4)
-              draw.line([(68, 148), (112, 92), (144, 164), (188, 104)], fill=(125, 111, 240, 255), width=12)
-              draw.line([(68, 172), (112, 116), (144, 188), (188, 128)], fill=(0, 207, 166, 255), width=10)
-              for cx, cy, col in [(68, 148, (125, 111, 240, 255)), (188, 128, (0, 207, 166, 255))]:
-                  draw.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=col)
-              img.save(png_path, format="PNG")
-          EOF
-          mkdir -p android_src
-          cp app/main.py android_src/main.py
-          cp app/index.html android_src/index.html
-          cp app/ico.png android_src/ico.png
-          cat << 'EOF' > android_src/buildozer.spec
-          [app]
-          title = iperf3 Symmetric GUI
-          package.name = iperf3symmetricgui
-          package.domain = org.dmnw14
-          source.dir = .
-          source.include_exts = py,png,jpg,kv,atlas,html,css,js
-          version = 1.0.0
-          requirements = python3,kivy,android,urllib3,certifi,idna,charset-normalizer
-          orientation = portrait
-          fullscreen = 0
-          icon.filename = %(source.dir)s/ico.png
-          android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE
-          android.api = 33
-          android.minapi = 21
-          android.archs = arm64-v8a
-
-          [buildozer]
-          log_level = 2
-          warn_on_root = 1
-          EOF
-      - name: Build Android APK
-        run: |
-          cd android_src
-          buildozer android debug
-          cp bin/*-debug.apk ../iperf3-symmetric-gui-android.apk
-      - uses: actions/upload-artifact@v6
-        with:
-          name: android-apk
-          path: iperf3-symmetric-gui-android.apk
