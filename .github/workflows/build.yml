@@ -174,3 +174,29 @@ jobs:
           pip install --break-system-packages buildozer cython==0.29.36 pillow
       - name: Prepare buildozer.spec & icon
         run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          out_dir = Path("app")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          png_path = out_dir / "ico.png"
+          if not png_path.exists():
+              size = 256
+              img = Image.new("RGBA", (size, size), (15, 17, 26, 255))
+              draw = ImageDraw.Draw(img)
+              draw.rounded_rectangle([16, 16, size - 16, size - 16], radius=56, fill=(23, 26, 38, 255), outline=(108, 92, 231, 255), width=6)
+              draw.ellipse([54, 54, size - 54, size - 54], outline=(42, 48, 71, 255), width=4)
+              draw.line([(68, 148), (112, 92), (144, 164), (188, 104)], fill=(125, 111, 240, 255), width=12)
+              draw.line([(68, 172), (112, 116), (144, 188), (188, 128)], fill=(0, 207, 166, 255), width=10)
+              for cx, cy, col in [(68, 148, (125, 111, 240, 255)), (188, 128, (0, 207, 166, 255))]:
+                  draw.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=col)
+              img.save(png_path, format="PNG")
+          EOF
+          mkdir -p android_src
+          cp app/main.py android_src/main.py
+          cp app/index.html android_src/index.html
+          cp app/ico.png android_src/ico.png
+          cat << 'EOF' > android_src/buildozer.spec
+          [app]
+          title = iperf3 Symmetric GUI
+          package.name =
